@@ -1,21 +1,22 @@
-"""Oyun kuralları. Kamerayı ve MediaPipe'ı bilmez."""
+"""Game rules. Knows nothing about the camera or MediaPipe."""
 import math
 import random
 
-FOODS = ["pasta", "kek", "donut"]
-BOMB_CHANCE = 0.25      # her 4 nesneden yaklaşık 1'i bomba
-FIRST_LEVEL_SCORE = 5   # seviyeler: 5, 10, 20, 40, 80... puanda
+FOODS = ["cake", "cupcake", "donut", "cookie", "watermelon", "apple",
+         "apricot", "strawberry", "banana", "grapes", "cherry", "pizza"]
+BOMB_CHANCE = 0.25        # about 1 in 4 items is a bomb
+FIRST_LEVEL_SCORE = 5     # levels start at 5, 10, 20, 40, 80... points
 
-FALL_SPEED = 220        # başlangıç hızı (piksel / saniye)
-SPEED_FACTOR = 1.15     # her seviyede %15 daha hızlı
-MAX_SPEED = 400         # hız bunu geçemez
+FALL_SPEED = 220          # starting speed (pixels / second)
+SPEED_FACTOR = 1.15       # 15% faster on each level
+MAX_SPEED = 400
 
-SPAWN_EVERY = 1.2       # başlangıçta kaç saniyede bir nesne düşer
-SPAWN_FACTOR = 0.85     # her seviyede bekleme süresi %15 kısalır
-MIN_SPAWN_EVERY = 0.6   # bundan sık nesne düşmez
+SPAWN_EVERY = 1.2         # seconds between items at the start
+SPAWN_FACTOR = 0.85       # the wait gets 15% shorter on each level
+MIN_SPAWN_EVERY = 0.6
 
-MAX_MISSED = 10         # bu kadar yemek kaçarsa oyun biter
-HIT_RADIUS = 55         # ağız ile nesne merkezi arası mesafe
+MAX_MISSED = 10           # game ends after this many missed foods
+HIT_RADIUS = 55           # max distance between mouth and item center
 LIVES = 3
 
 
@@ -40,8 +41,9 @@ class Game:
         self.items = []
         self.score = 0
         self.lives = LIVES
-        self.spawn_timer = 0
         self.missed = 0
+        self.spawn_timer = 0
+        self.events = []      # what happened this frame: (kind, x, y)
 
     @property
     def over(self):
@@ -65,6 +67,7 @@ class Game:
         return max(SPAWN_EVERY * SPAWN_FACTOR ** self.level, MIN_SPAWN_EVERY)
 
     def update(self, dt, mouth_pos, is_open):
+        self.events = []
         if self.over:
             return
 
@@ -80,16 +83,20 @@ class Game:
                 self.eat(item)
             elif item.y < self.height + 50:
                 remaining.append(item)
-            elif item.name != "bomba":
-                self.missed += 1        # yemek ekranın altından çıktı
+            elif item.name != "bomb":
+                self.missed += 1      # food left the screen
+                self.events.append(("missed", item.x, self.height))
         self.items = remaining
 
     def spawn(self):
-        name = "bomba" if random.random() < BOMB_CHANCE else random.choice(FOODS)
-        self.items.append(FallingItem(name, random.randint(60, self.width - 60), self.speed))
+        name = "bomb" if random.random() < BOMB_CHANCE else random.choice(FOODS)
+        x = random.randint(60, self.width - 60)
+        self.items.append(FallingItem(name, x, self.speed))
 
     def eat(self, item):
-        if item.name == "bomba":
+        if item.name == "bomb":
             self.lives -= 1
+            self.events.append(("bomb", item.x, item.y))
         else:
             self.score += 1
+            self.events.append(("eat", item.x, item.y))

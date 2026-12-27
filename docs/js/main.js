@@ -23,6 +23,8 @@ const effects = new Effects();
 let detect, game, mouth = null, isOpen = false, lastTime = 0;
 let best = Number(readBest());
 let paused = false;
+const showFps = new URLSearchParams(location.search).has("fps");
+let fps = 0;
 
 function readBest() {
   try { return localStorage.getItem("best") ?? 0; } catch { return 0; }
@@ -95,8 +97,10 @@ document.addEventListener("visibilitychange", () => {
 });
 
 function loop(now) {
+  const elapsed = Math.max((now - lastTime) / 1000, 0.001);
+  fps += (1 / elapsed - fps) * 0.05; // smoothed, for the counter
   // limit dt so items do not jump after switching tabs
-  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  const dt = Math.min(elapsed, 0.1);
   lastTime = now;
   const { width: w, height: h } = canvas;
 
@@ -168,6 +172,7 @@ function draw(w, h) {
     `Score: ${game.score}   Lives: ${game.lives}   Missed: ${game.missed}/${MAX_MISSED}`,
     `Level: ${game.level}   Best: ${best}`,
   ];
+  if (showFps) lines.push(`FPS: ${Math.round(fps)}`);
   lines.forEach((line, i) => {
     ctx.strokeText(line, 16, 34 + i * 32);
     ctx.fillText(line, 16, 34 + i * 32);

@@ -5,17 +5,38 @@ import { FaceLandmarker, FilesetResolver }
 const WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm";
 const MODEL_URL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task";
 
+// detection is the expensive part, so run it at most 20 times per second
+const MIN_INTERVAL = 50; // milliseconds
+
 export async function createFaceTracker() {
   const files = await FilesetResolver.forVisionTasks(WASM_URL);
-  const landmarker = await FaceLandmarker.createFromOptions(files, {
-    baseOptions: { modelAssetPath: MODEL_URL },
+  const create = (delegate) => FaceLandmarker.createFromOptions(files, {
+    baseOptions: { modelAssetPath: MODEL_URL, delegate },
     runningMode: "VIDEO",
     numFaces: 1,
   });
 
-  // returns the landmark list, or null if there is no face
+  let landmarker;
+  try {
+    landmarker = await create("GPU");
+  } catch (error) {
+    console.warn("GPU not available, using CPU:", error);
+    landmarker = await create("CPU");
+  }
+
+  let landmarks = null;
+  let lastRun = 0;
+  let lastFrame = -1;
+
+  // returns the latest landmark list, or null if there is no face
   return (video) => {
-    const result = landmarker.detectForVideo(video, performance.now());
-    return result.faceLandmarks[0] ?? null;
+    const now = performance.now();
+    // skip if it is too soon or the camera has no new frame yet
+    if (now - lastRun >= MIN_INTERVAL && video.currentTime !== lastFrame) {
+      lastRun = now;
+      lastFrame = video.currentTime;
+      landmarks = landmarker.detectForVideo(video, now).faceLandmarks[0] ?? null;
+    }
+    return landmarks;
   };
 }
